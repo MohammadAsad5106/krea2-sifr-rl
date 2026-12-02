@@ -17,7 +17,7 @@ class ModelSettings:
     text_encoder_path: str = "Qwen/Qwen3-VL-4B-Instruct"
     vae_path: str = "Qwen/Qwen-Image"
     vae_subfolder: str | None = "vae"
-    pretrained_lora_path: str = "name-of-lora-000008.safetensors"
+    pretrained_lora_path: str | None = "krea2_SIFR_41500.safetensors"
     lora_rank: int = 32
     lora_alpha: float = 32.0
     lora_dropout: float = 0.0
@@ -97,7 +97,7 @@ class SIFRAlgorithmSettings:
     lambda_rate: float = 0.1  # tau
 
     # Optional second frozen-reference constraint (Section 3.1-3.2) to anchor
-    # long RL runs to the seed LoRA (name-of-lora-000008.safetensors)
+    # long RL runs to the initial LoRA.
     frozen_ref_enabled: bool = False
     frozen_budget_ratio: float = 0.05
     frozen_lambda_init: float = 0.005
@@ -124,8 +124,10 @@ class SIFRRunConfig:
     def validate(self) -> None:
         if not self.prompts or any(not isinstance(p, str) or not p.strip() for p in self.prompts):
             raise ValueError("prompts must be a non-empty list of non-empty strings")
-        if self.rollout.width % 16 != 0 or self.rollout.height % 16 != 0:
-            raise ValueError("rollout.width and rollout.height must be multiples of 16")
+        if any(size <= 0 or size % 16 != 0 for size in (self.rollout.width, self.rollout.height)):
+            raise ValueError("rollout.width and rollout.height must be positive multiples of 16")
+        if self.save_every_rounds < 1:
+            raise ValueError("save_every_rounds must be >= 1")
         if self.rollout.samples_per_prompt < 2:
             raise ValueError("rollout.samples_per_prompt must be >= 2")
         if self.rollout.policy not in ("ema", "live"):

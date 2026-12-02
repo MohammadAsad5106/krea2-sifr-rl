@@ -1,6 +1,6 @@
 # Full-resolution samples
 
-These lossless WebP downloads preserve the pixels and framing of the source images. The files contain image data only.
+These lossless WebP downloads preserve the pixels and framing of the source images. The files contain image data only. For the original framing in PNG format, [view the native-resolution PNGs on Hugging Face](https://huggingface.co/Chippo/krea2-sifr-rl#native-resolution-pngs).
 
 | Scene | Krea 2 + RL LoRA | GPT Image 2.6 | Nano Banana 2.1 |
 | --- | --- | --- | --- |

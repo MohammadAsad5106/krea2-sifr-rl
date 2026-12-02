@@ -35,7 +35,7 @@ from sifr_krea2.sifr.objective import (
 from sifr_krea2.sifr.trainer import SIFRTrainer
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-SEED_LORA = REPO_ROOT / "name-of-lora-000008.safetensors"
+SEED_LORA = REPO_ROOT / "krea2_SIFR_41500.safetensors"
 EXPECTED_SEED_SHA = "4ce3a21f2dd52c2fbe2bd794714d0141f0ec65b2970de343d70b2b72bfa795ef"
 
 
@@ -99,7 +99,7 @@ def test_zero_ai_toolkit_imports():
 
 @pytest.mark.skipif(not SEED_LORA.is_file(), reason="Seed LoRA file not present")
 def test_seed_lora_exact_krea2_compatibility_and_roundtrip(tmp_path: Path):
-    """Verify name-of-lora-000008.safetensors loads 100% into Krea 2 SingleStreamDiT and round-trips."""
+    """Verify the published checkpoint loads into Krea 2 SingleStreamDiT and round-trips."""
     assert file_sha256(SEED_LORA) == EXPECTED_SEED_SHA
     info = inspect_lora_safetensors(SEED_LORA)
     assert info["num_modules"] == 264
@@ -251,7 +251,7 @@ def test_natural_image_stats_scorer():
 
 def test_yaml_config_loads_cleanly():
     cfg = load_config(REPO_ROOT / "configs" / "krea2_photorealism_sifr.yaml")
-    assert cfg.model.pretrained_lora_path == "name-of-lora-000008.safetensors"
+    assert cfg.model.pretrained_lora_path == SEED_LORA.name
     assert cfg.sifr.reference_decay == 0.5
     assert cfg.sifr.frozen_ref_enabled is True
 
@@ -273,7 +273,7 @@ def test_end_to_end_sifr_trainer_and_resume(tmp_path: Path):
     scorer = _DeterministicLatentRewardScorer()
 
     cfg = SIFRRunConfig(
-        run_name="smoke_sifr",
+        run_name="trainer_resume",
         output_dir=str(tmp_path),
         device="cpu",
         seed=7,

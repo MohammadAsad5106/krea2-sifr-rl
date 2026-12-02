@@ -1,12 +1,14 @@
 # Krea 2 SIFR
 
-A PyTorch trainer for post-training Krea 2 LoRAs on photographic portraits, with an emphasis on Indian portraiture. SIFR scores generated images within each prompt group and limits how far each update can move the model. Use automatic image rewards or provide your own ratings.
+This project applies **Stable Signed Flow Reinforcement (SIFR)** to Krea 2 LoRA post-training, with a focus on photographic portraits. The trainer generates several images per prompt, learns from their relative scores, and limits how far the model moves between rounds. It keeps the Krea 2 base frozen and updates the LoRA.
 
-[Download `krea2_SIFR_41500.safetensors` on Hugging Face](https://huggingface.co/Chippo/krea2-sifr-rl/blob/main/krea2_SIFR_41500.safetensors)
+[Download the published LoRA on Hugging Face](https://huggingface.co/Chippo/krea2-sifr-rl) · [Read the SIFR paper](https://arxiv.org/abs/2611.09175)
 
 ## Sample comparisons
 
-Eight portrait scenes across Krea 2 + RL LoRA, GPT Image 2.6, and Nano Banana 2.1. Images are matched by scene, with sampling and post-processing varying by setup. [Full-resolution downloads for all 24 images](samples/README.md)
+The panels show eight portrait scenes across Krea 2 + RL LoRA, GPT Image 2.6, and Nano Banana 2.1. Each row matches images by scene. Sampling and post-processing vary by setup, so use the grids to inspect visual differences across the complete generation setups.
+
+> For the full framing and detail, view the [native-resolution PNGs on Hugging Face](https://huggingface.co/Chippo/krea2-sifr-rl#native-resolution-pngs). Each download preserves the source pixels and dimensions with image metadata stripped. [Full-resolution WebP copies](samples/README.md)
 
 ![Side-by-side portrait comparison, panel 1](samples/comparison-01.webp)
 
@@ -14,28 +16,61 @@ Eight portrait scenes across Krea 2 + RL LoRA, GPT Image 2.6, and Nano Banana 2.
 
 ## How SIFR works
 
-Stable Signed Flow Reinforcement addresses a problem in reward-based fine-tuning of flow models. Positive reward weights encourage the model to fit strong samples. Over repeated rounds, this can concentrate the image distribution and reduce diversity. The paper adds a direct signal to move away from weak samples and controls how far the model can move in each round. [Liao et al., *Stable Signed Flow Reinforcement*](https://arxiv.org/abs/2611.09175)
+SIFR gives a flow model a direct signal to move away from low-scoring samples. The paper combines that signal with a constraint on how much the model's predictions can drift from a reference. The authors evaluate the method on SD3.5 Medium, FLUX.2 Klein, and Cosmos 3 Super. [Liao et al., *Stable Signed Flow Reinforcement*](https://arxiv.org/abs/2611.09175)
 
-1. Generate several images for each prompt and standardize their rewards within that group. Above-average samples get positive advantages. Below-average samples get negative advantages. A tied group gives zero reward signal.
-2. Train on a signed flow-matching loss using those advantages. The sign determines whether the update reduces or increases prediction error on a sample.
-3. Penalize changes in the model’s predicted velocity relative to a reference. An adaptive multiplier strengthens the penalty when measured drift exceeds the target budget. The reference moves with an exponential average of the adapter weights.
+1. **Generate and score a group.** Sample several outputs per prompt and standardize their rewards within that group. Above-average samples get positive advantages and below-average samples get negative advantages. A tied group contributes zero reward signal.
+2. **Update the LoRA.** Use the signed advantages to weight a flow-matching loss. A positive advantage reduces prediction error on a sample. A negative advantage pushes the prediction away from that target.
+3. **Measure drift.** Compare the current model's predicted velocity with a reference built from an exponential moving average of adapter weights. Increase the penalty when measured drift exceeds the budget, then update the reference for the next round.
 
-In this implementation, the Krea 2 base stays frozen and the updates train the LoRA. You can score each group by hand or use automatic rewards for preference, prompt alignment, and photographic realism. The paper evaluates SIFR on SD3.5 Medium, FLUX.2 Klein, and Cosmos 3 Super. The panels here are examples from Krea 2 runs. [Objective implementation](sifr_krea2/sifr/objective.py) · [Paper results](https://arxiv.org/abs/2611.09175)
+The training recipe can also anchor updates to a frozen copy of the initial LoRA. This gives the trainer a second reference over longer runs. [Objective implementation](sifr_krea2/sifr/objective.py) · [Training loop](sifr_krea2/sifr/trainer.py)
 
-## Run
+## Run locally
 
-Use Python 3.10+ and a CUDA GPU. Set `model.pretrained_lora_path` in the config to the path of the downloaded adapter. The 512 px smoke test ran on an H200 at about 32 GiB of allocated GPU memory.
+Use Python 3.10 or newer and a CUDA GPU with BF16 support. Install the PyTorch and torchvision builds that match your CUDA environment, then install the project.
 
 ```bash
 python -m pip install -e ".[dev,bnb]"
-python train_sifr.py --verify-lora krea2_SIFR_41500.safetensors
-python train_sifr.py --config configs/krea2_sifr_smoke.yaml
 ```
 
-Use [the full training config](configs/krea2_photorealism_sifr.yaml) to change prompts, rewards, and training length. Set `reward.backend: human` to score each round with its `ratings.template.json` and submit the completed file as `scores.json`. Runs write metrics, checkpoints, and adapter exports under `outputs/`.
+Accept the model license on Hugging Face, sign in, and download the rank-32 adapter to the repo root. The file check verifies that the adapter's modules and tensor shapes match Krea 2 without loading the base weights.
+
+```bash
+hf auth login
+hf download Chippo/krea2-sifr-rl krea2_SIFR_41500.safetensors --local-dir .
+python train_sifr.py --verify-lora krea2_SIFR_41500.safetensors
+python train_sifr.py --config configs/krea2_photorealism_sifr.yaml
+```
+
+The launcher loads Krea 2 Raw, the Qwen3-VL text encoder, and the Qwen-Image VAE. Set `model.pretrained_lora_path` to use a different local adapter. Set it to `null` to initialize a fresh LoRA and use the configured rank and alpha. Adjust the prompt list and set `trigger_word` for the adapter you are training. [Training config](configs/krea2_photorealism_sifr.yaml) · [Krea 2 Raw](https://huggingface.co/krea/Krea-2-Raw)
+
+| Setting | Effect |
+| --- | --- |
+| `rollout.samples_per_prompt` | Number of images compared within each prompt group |
+| `rollout.batch_size` | Number of images sampled together. Lower it to reduce GPU memory use during generation. |
+| `sifr.num_rounds` and `sifr.steps_per_round` | Number of rounds and optimizer updates per round |
+| `sifr.budget_ratio` | Allowed drift relative to the initial flow-matching loss |
+| `save_every_rounds` | How often to export an adapter. The final round also exports an adapter. |
+
+### Choose a reward
+
+The default `reward.backend: photorealism` combines PickScore, prompt alignment, a CLIP realism score, and image statistics. Each component has its own weight. Per-component normalization lets the trainer combine scores that come from different scales.
+
+To rate the images yourself, set `reward.backend: human`. Open the images in the new round directory, fill in `ratings.template.json` with a score from 1 to 5 for every sample ID, and save the result as `scores.json` in the same directory. Keep the supplied `round_id`. Training continues once the scores validate. [Reward implementation](sifr_krea2/rewards/)
+
+### Run on Modal
+
+Install the Modal CLI and authenticate. Create the `krea2-sifr-training` volume and add a secret named `huggingface-secret` with the `HF_TOKEN` key. Upload the adapter and start training from the repository root.
+
+```bash
+modal volume create krea2-sifr-training
+modal volume put krea2-sifr-training krea2_SIFR_41500.safetensors inputs/krea2_SIFR_41500.safetensors
+modal run modal_sifr_krea2.py --config-path configs/krea2_photorealism_sifr.yaml
+```
+
+### Outputs and verification
+
+Local runs write sample images and per-round scores under `outputs/<run_name>/`. Look in `loras/` for adapter exports and `metrics.jsonl` for reward, loss, and drift measurements. To continue from the saved checkpoint, use the same run name and output directory. Use a new run name to start a separate run. Modal writes its outputs to the training volume.
 
 ```bash
 python -m pytest -q
 ```
-
-[Krea 2 base model](https://huggingface.co/krea/Krea-2-Raw)

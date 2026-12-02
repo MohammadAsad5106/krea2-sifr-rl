@@ -15,7 +15,7 @@ model:
   text_encoder_path: Qwen/Qwen3-VL-4B-Instruct
   vae_path: Qwen/Qwen-Image
   vae_subfolder: vae
-  pretrained_lora_path: name-of-lora-000008.safetensors
+  pretrained_lora_path: krea2_SIFR_41500.safetensors
   lora_rank: 32
   lora_alpha: 32.0
   lora_dropout: 0.0
@@ -73,7 +73,7 @@ sifr:
   lambda_max: 10.0
   lambda_rate: 0.1         # tau (Eq. 9 step size)
 
-  # Optional frozen-reference constraint anchoring to name-of-lora-000008.safetensors
+  # Optional frozen-reference constraint anchored to the initial LoRA.
   # Enable to prevent subject-identity or diversity drift over long RL runs.
   frozen_ref_enabled: true
   frozen_budget_ratio: 0.05

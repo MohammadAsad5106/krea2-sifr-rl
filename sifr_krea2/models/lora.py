@@ -1,7 +1,7 @@
 """Native Krea 2 LoRA injection, checkpoint loading, and ComfyUI/Kohya export.
 
 Matches the exact Kohya/Ostris/ComfyUI safetensors LoRA format used by Krea 2
-(e.g. ``name-of-lora-000008.safetensors``):
+(e.g. ``krea2_SIFR_41500.safetensors``):
   - Module ``blocks.0.attn.wq`` -> key prefix ``lora_unet_blocks_0_attn_wq``
   - Tensors: ``<prefix>.lora_down.weight`` (rank, in_features),
              ``<prefix>.lora_up.weight`` (out_features, rank),

@@ -2,7 +2,7 @@
 
 Usage:
   python train_sifr.py --config configs/krea2_photorealism_sifr.yaml
-  python train_sifr.py --verify-lora name-of-lora-000008.safetensors
+  python train_sifr.py --verify-lora krea2_SIFR_41500.safetensors
 """
 
 from __future__ import annotations
@@ -43,6 +43,12 @@ def verify_lora_compatibility(lora_path: str | Path) -> None:
 
 def run_training(config_path: str | Path) -> None:
     cfg = load_config(config_path)
+    lora_path = cfg.model.pretrained_lora_path
+    if lora_path is not None and not Path(lora_path).is_file():
+        raise FileNotFoundError(
+            f"LoRA file {lora_path!r} was not found. Set model.pretrained_lora_path "
+            "to a local safetensors file, or set it to null to initialize a new LoRA."
+        )
     dtype = _resolve_dtype(cfg.model.dtype)
     lora_dtype = _resolve_dtype(cfg.model.lora_dtype)
 

@@ -1,7 +1,6 @@
 """Standalone Modal GPU launcher for Krea 2 SIFR.
 
 Usage:
-  modal run modal_sifr_krea2.py --config-path configs/krea2_sifr_smoke.yaml
   modal run modal_sifr_krea2.py --config-path configs/krea2_photorealism_sifr.yaml
 """
 
@@ -67,7 +66,7 @@ image = (
 )
 def run_remote(
     config_rel_path: str,
-    lora_volume_rel_path: str = "inputs/name-of-lora-000008.safetensors",
+    lora_volume_rel_path: str = "inputs/krea2_SIFR_41500.safetensors",
     num_rounds: int | None = None,
     steps_per_round: int | None = None,
     run_name: str | None = None,
@@ -151,8 +150,8 @@ def run_remote(
 
 @app.local_entrypoint()
 def main(
-    config_path: str = "configs/krea2_sifr_smoke.yaml",
-    lora_volume_path: str = "inputs/name-of-lora-000008.safetensors",
+    config_path: str = "configs/krea2_photorealism_sifr.yaml",
+    lora_volume_path: str = "inputs/krea2_SIFR_41500.safetensors",
     num_rounds: int | None = None,
     steps_per_round: int | None = None,
     run_name: str | None = None,
