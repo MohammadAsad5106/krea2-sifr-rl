@@ -1,8 +1,7 @@
 # SIFR for Krea 2: Standalone Stable Signed Flow Reinforcement for Photorealism LoRA Post-Training
 
-A standalone, zero-framework PyTorch implementation of **Stable Signed Flow Reinforcement (SIFR)** ([Liao et al., 2026](https://arxiv.org/abs/2611.09175)) tailored for post-training **Krea 2** text-to-image LoRA adapters toward photographic realism while preserving subject identity, visual quality, and sample diversity.
+A standalone, zero-framework PyTorch implementation of **Stable Signed Flow Reinforcement (SIFR)** ([Liao et al., 2026](https://arxiv.org/abs/2611.09175)) tailored for post-training **Krea 2** text-to-image LoRA adapters toward indian photographic realism while preserving subject identity, visual quality, and sample diversity.
 
-Built completely from scratch with no dependency on `ai-toolkit` or external RL training wrappers: native Krea 2 `SingleStreamDiT`, Qwen3-VL-4B text conditioning, Qwen-Image VAE, deterministic Euler ODE rollouts, Kohya/ComfyUI-compatible LoRA I/O, automated photorealism rewards, ComfyUI rollout integration, and Modal cloud GPU execution.
 
 ---
 
