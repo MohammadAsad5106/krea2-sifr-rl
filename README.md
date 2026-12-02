@@ -2,6 +2,8 @@
 
 A PyTorch trainer for post-training Krea 2 LoRAs on photographic portraits, with an emphasis on Indian portraiture. SIFR scores generated images within each prompt group and limits how far each update can move the model. Use automatic image rewards or provide your own ratings.
 
+[Download the starting LoRA on Hugging Face](https://huggingface.co/Chippo/krea2-sifr-rl)
+
 ## Samples
 
 These portraits use the starting adapter with Krea 2 Turbo and additional adapters. See the [full gallery](samples/).
