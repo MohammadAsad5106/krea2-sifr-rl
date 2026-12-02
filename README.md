@@ -6,7 +6,7 @@ A PyTorch trainer for post-training Krea 2 LoRAs on photographic portraits, with
 
 ## Sample comparisons
 
-Eight portrait scenes across Krea 2 with adapters, GPT Image 2.6, and Nano Banana 2.1. Images are matched by scene, with sampling and post-processing varying by setup. [Individual portraits](samples/)
+Eight portrait scenes across Krea 2 + RL LoRA, GPT Image 2.6, and Nano Banana 2.1. Images are matched by scene, with sampling and post-processing varying by setup. [Individual portraits](samples/)
 
 ![Side-by-side portrait comparison, panel 1](samples/comparison-01.webp)
 
