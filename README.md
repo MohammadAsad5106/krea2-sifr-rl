@@ -6,7 +6,7 @@ This project applies **Stable Signed Flow Reinforcement (SIFR)** to Krea 2 LoRA 
 
 ## Sample comparisons
 
-The panels show eight portrait scenes across Krea 2 + RL LoRA, GPT Image 2.6, and Nano Banana 2.1. Each row matches images by scene. Sampling and post-processing vary by setup, so use the grids to inspect visual differences across the complete generation setups.
+The panels show eight portrait scenes across Krea 2 + RL LoRA, GPT Image 2.6, and Nano Banana 2.1.
 
 > For the full framing and detail, view the [native-resolution PNGs on Hugging Face](https://huggingface.co/Chippo/krea2-sifr-rl#native-resolution-pngs). Each download preserves the source pixels and dimensions with image metadata stripped. [Full-resolution WebP copies](samples/README.md)
 
