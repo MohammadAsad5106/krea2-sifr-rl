@@ -1,4 +1,4 @@
-"""Standalone Modal GPU launcher for Krea 2 SIFR (zero ai-toolkit dependency).
+"""Standalone Modal GPU launcher for Krea 2 SIFR.
 
 Usage:
   modal run modal_sifr_krea2.py --config-path configs/krea2_sifr_smoke.yaml

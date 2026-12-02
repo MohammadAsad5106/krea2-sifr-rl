@@ -27,7 +27,7 @@ model:
   max_text_length: 512
 
 rollout:
-  backend: native          # "native" (standalone Krea 2 Euler ODE) or "comfyui"
+  backend: native
   policy: ema              # "ema" (paper Algorithm 1 default) or "live"
   width: 1024
   height: 1024

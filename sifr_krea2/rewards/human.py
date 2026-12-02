@@ -1,4 +1,4 @@
-"""Standalone human-in-the-loop reward scorer (file-based ratings.json, zero ai-toolkit)."""
+"""Standalone human-in-the-loop reward scorer (file-based ratings.json)."""
 
 from __future__ import annotations
 
