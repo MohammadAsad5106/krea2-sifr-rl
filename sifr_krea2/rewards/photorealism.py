@@ -36,6 +36,18 @@ DEFAULT_NEGATIVE_REALISM_PROMPTS: tuple[str, ...] = (
 )
 
 
+def _as_feature_tensor(out) -> torch.Tensor:
+    if isinstance(out, torch.Tensor):
+        return out
+    if hasattr(out, "image_embeds") and out.image_embeds is not None:
+        return out.image_embeds
+    if hasattr(out, "text_embeds") and out.text_embeds is not None:
+        return out.text_embeds
+    if hasattr(out, "pooler_output") and out.pooler_output is not None:
+        return out.pooler_output
+    return out[0]
+
+
 class PickScoreScorer(RewardScorer):
     """PickScore preference reward (Kirstain et al., 2023): primary preference reward in SIFR."""
 
@@ -83,11 +95,11 @@ class PickScoreScorer(RewardScorer):
             txt_inputs = self._processor(
                 text=prompt, padding=True, truncation=True, max_length=77, return_tensors="pt"
             ).to(self.device)
-            img_emb = self._model.get_image_features(**img_inputs)
-            img_emb = img_emb / img_emb.norm(dim=-1, keepdim=True)
-            txt_emb = self._model.get_text_features(**txt_inputs)
-            txt_emb = txt_emb / txt_emb.norm(dim=-1, keepdim=True)
-            val = (self._model.logit_scale.exp() * (txt_emb @ img_emb.T)).squeeze().float().item()
+            img_emb = _as_feature_tensor(self._model.get_image_features(**img_inputs)).float()
+            img_emb = img_emb / img_emb.norm(dim=-1, keepdim=True).clamp_min(1e-8)
+            txt_emb = _as_feature_tensor(self._model.get_text_features(**txt_inputs)).float()
+            txt_emb = txt_emb / txt_emb.norm(dim=-1, keepdim=True).clamp_min(1e-8)
+            val = (self._model.logit_scale.exp().float() * (txt_emb @ img_emb.T)).squeeze().item()
             scores.append(val)
         return RewardOutput(scores=scores, components={"pickscore": scores}, weights={"pickscore": 1.0})
 
@@ -123,7 +135,7 @@ class _SharedCLIPBackend:
     def encode_images(self, images: Sequence[Image.Image]) -> torch.Tensor:
         self.ensure_loaded()
         inputs = self._processor(images=list(images), return_tensors="pt").to(self.device)
-        feats = self._model.get_image_features(**inputs).float()
+        feats = _as_feature_tensor(self._model.get_image_features(**inputs)).float()
         return feats / feats.norm(dim=-1, keepdim=True).clamp_min(1e-8)
 
     @torch.no_grad()
@@ -132,7 +144,7 @@ class _SharedCLIPBackend:
         inputs = self._processor(
             text=list(texts), padding=True, truncation=True, max_length=77, return_tensors="pt"
         ).to(self.device)
-        feats = self._model.get_text_features(**inputs).float()
+        feats = _as_feature_tensor(self._model.get_text_features(**inputs)).float()
         return feats / feats.norm(dim=-1, keepdim=True).clamp_min(1e-8)
 
 
