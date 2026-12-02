@@ -6,11 +6,11 @@ A PyTorch trainer for post-training Krea 2 LoRAs on photographic portraits, with
 
 ## Sample comparisons
 
-Eight portrait scenes across Krea 2 Turbo, Krea 2 Turbo with the published adapter and additional adapters, GPT Image 2.6, and Nano Banana 2.1. The two Krea columns share the same positive prompt in each row. The other columns are matched by scene. Sampling and post-processing differ across the supplied runs, so the panels compare complete setups. [Individual portraits](samples/)
+Eight portrait scenes across Krea 2 with adapters, GPT Image 2.6, and Nano Banana 2.1. Images are matched by scene, with sampling and post-processing varying by setup. [Individual portraits](samples/)
 
-![Four-setup comparison of night balcony, sunlit lattice, window-light, and night street portraits](samples/comparison-01.webp)
+![Side-by-side portrait comparison, panel 1](samples/comparison-01.webp)
 
-![Four-setup comparison of sunlit doorway, lantern market, historic archway, and stone pavilion portraits](samples/comparison-02.webp)
+![Side-by-side portrait comparison, panel 2](samples/comparison-02.webp)
 
 ## How SIFR works
 
