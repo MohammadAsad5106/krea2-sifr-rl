@@ -20,5 +20,11 @@ outputs/
 *.bin
 *.pth
 
-# Legacy ai-toolkit checkout
+# Local checkout
 ai-toolkit/
+
+# Local experiments and environment secrets
+/krea2_comfy_rl_v1/
+/plan.md
+.env
+.env.*
