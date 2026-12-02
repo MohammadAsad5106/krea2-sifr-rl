@@ -26,3 +26,6 @@ bnb = ["bitsandbytes>=0.44.0"]
 
 [tool.setuptools.packages.find]
 include = ["sifr_krea2*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
