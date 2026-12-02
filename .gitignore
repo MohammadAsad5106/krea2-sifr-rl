@@ -1,0 +1,24 @@
+# Python environments & caches
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+dist/
+build/
+
+# Logs & training artifacts
+.bg-logs/
+outputs/
+*.log
+*.pt
+*.ckpt
+*.latent
+
+# Large model & LoRA weights (keep out of git)
+*.safetensors
+*.bin
+*.pth
+
+# Legacy ai-toolkit checkout
+ai-toolkit/

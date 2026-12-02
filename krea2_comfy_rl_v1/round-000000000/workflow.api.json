@@ -1,0 +1,183 @@
+{
+  "1": {
+    "inputs": {
+      "text": [
+        "10",
+        0
+      ],
+      "clip": [
+        "6",
+        0
+      ]
+    },
+    "class_type": "CLIPTextEncode",
+    "_meta": {
+      "title": "CLIP Text Encode (Prompt)",
+      "cnr_id": "comfy-core",
+      "ver": "0.25.0"
+    }
+  },
+  "2": {
+    "inputs": {
+      "width": 1024,
+      "height": 1024,
+      "batch_size": 1
+    },
+    "class_type": "EmptyLatentImage",
+    "_meta": {
+      "title": "Empty Latent Image",
+      "cnr_id": "comfy-core",
+      "ver": "0.25.0"
+    }
+  },
+  "3": {
+    "inputs": {
+      "seed": 45862206397178,
+      "steps": 50,
+      "cfg": 4,
+      "sampler_name": "euler",
+      "scheduler": "simple",
+      "denoise": 1,
+      "model": [
+        "9",
+        0
+      ],
+      "positive": [
+        "1",
+        0
+      ],
+      "negative": [
+        "8",
+        0
+      ],
+      "latent_image": [
+        "2",
+        0
+      ]
+    },
+    "class_type": "KSampler",
+    "_meta": {
+      "title": "KSampler",
+      "cnr_id": "comfy-core",
+      "ver": "0.25.0"
+    }
+  },
+  "4": {
+    "inputs": {
+      "samples": [
+        "3",
+        0
+      ],
+      "vae": [
+        "7",
+        0
+      ]
+    },
+    "class_type": "VAEDecode",
+    "_meta": {
+      "title": "VAE Decode",
+      "cnr_id": "comfy-core",
+      "ver": "0.25.0"
+    }
+  },
+  "5": {
+    "inputs": {
+      "unet_name": "krea2_raw_int8_convrot.safetensors",
+      "weight_dtype": "default"
+    },
+    "class_type": "UNETLoader",
+    "_meta": {
+      "title": "Load Diffusion Model",
+      "cnr_id": "comfy-core",
+      "ver": "0.25.0"
+    }
+  },
+  "6": {
+    "inputs": {
+      "clip_name": "qwen3vl_4b_int8_convrot.safetensors",
+      "type": "krea2",
+      "device": "default"
+    },
+    "class_type": "CLIPLoader",
+    "_meta": {
+      "title": "Load CLIP",
+      "cnr_id": "comfy-core",
+      "ver": "0.25.0"
+    }
+  },
+  "7": {
+    "inputs": {
+      "vae_name": "qwen_image_vae.safetensors"
+    },
+    "class_type": "VAELoader",
+    "_meta": {
+      "title": "Load VAE",
+      "cnr_id": "comfy-core",
+      "ver": "0.25.0"
+    }
+  },
+  "8": {
+    "inputs": {
+      "conditioning": [
+        "1",
+        0
+      ]
+    },
+    "class_type": "ConditioningZeroOut",
+    "_meta": {
+      "title": "Conditioning Zero Out",
+      "cnr_id": "comfy-core",
+      "ver": "0.25.0"
+    }
+  },
+  "9": {
+    "inputs": {
+      "lora_name": "name-of-lora-000008.safetensors",
+      "strength_model": 1.0,
+      "model": [
+        "5",
+        0
+      ]
+    },
+    "class_type": "LoraLoaderModelOnly",
+    "_meta": {
+      "title": "Load LoRA",
+      "cnr_id": "comfy-core",
+      "ver": "0.25.0"
+    }
+  },
+  "10": {
+    "inputs": {
+      "value": "r1yal, a three-quarter-length outdoor portrait captures a young woman seated on a pale concrete ledge beside a sunlit green lawn. Leaning slightly back, she braces her straight left arm with her palm flat on the ledge while holding a folded blue denim jacket against her lap in her right hand, turning to look directly at the camera with a subtle closed-mouth smile. Her light brown hair is tied back in a loose low bun with sunlit wispy strands blowing sideways. She wears a fitted heather-gray cap-sleeve T-shirt, black trousers, and a dark-strapped smartwatch with a thin bracelet on her left wrist. Across the bright grass behind her stand a carved multi-tiered stone fountain with sculpted figures spouting water on the right and a grand beige stone building facade featuring red-framed windows and arched doorways. Bright, direct sunlight from the left casts a crisp diagonal shadow across the building and sharp shadows along the concrete curb from an eye-level angle, keeping the woman and her clothing in sharp focus."
+    },
+    "class_type": "PrimitiveStringMultiline",
+    "_meta": {
+      "title": "Text String (User Prompt)",
+      "cnr_id": "comfy-core",
+      "ver": "0.25.0"
+    }
+  },
+  "12": {
+    "inputs": {
+      "filename_prefix": "krea2_comfy_rl_v1/round-000000000/sample-0000",
+      "images": [
+        "4",
+        0
+      ]
+    },
+    "class_type": "SaveImage",
+    "_meta": {
+      "title": "Save Image"
+    }
+  },
+  "13": {
+    "class_type": "SaveLatent",
+    "inputs": {
+      "samples": [
+        "3",
+        0
+      ],
+      "filename_prefix": "krea2_comfy_rl_v1/round-000000000/sample-0000"
+    }
+  }
+}

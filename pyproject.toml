@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sifr-krea2"
+version = "0.1.0"
+description = "Standalone SIFR (Stable Signed Flow Reinforcement) RL trainer for Krea 2 LoRAs"
+requires-python = ">=3.10"
+dependencies = [
+    "torch>=2.5.0",
+    "safetensors>=0.4.5",
+    "einops>=0.8.0",
+    "pyyaml>=6.0",
+    "pillow>=10.0.0",
+    "numpy>=1.26.0",
+    "tqdm>=4.66.0",
+    "diffusers>=0.32.0",
+    "transformers>=4.49.0",
+    "huggingface_hub>=0.26.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0.0"]
+bnb = ["bitsandbytes>=0.44.0"]
+
+[tool.setuptools.packages.find]
+include = ["sifr_krea2*"]
