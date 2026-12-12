@@ -408,3 +408,53 @@ def test_end_to_end_sifr_trainer_and_resume(tmp_path: Path):
     assert len(resumed_hist) == 1
     assert resumed.completed_rounds == 3
     assert resumed.global_step == 9
+
+def test_int8_input_gradient_and_zero_rows():
+    from sifr_krea2.models.int8 import FrozenInt8Linear
+
+    layer = torch.nn.Linear(16, 8).requires_grad_(False)
+    layer.weight[0].zero_()
+    packed = FrozenInt8Linear(layer)
+    assert packed.packed.dtype == torch.int8
+    x = torch.randn(2, 3, 16, requires_grad=True)
+    y = packed(x)
+    weight = packed.packed.float() * packed.scale
+    assert (weight - layer.weight).abs().max() < 0.0011
+    torch.testing.assert_close(y, torch.nn.functional.linear(x, weight, layer.bias))
+    dy = torch.randn_like(y)
+    y.backward(dy)
+    torch.testing.assert_close(x.grad, dy @ weight)
+
+
+def test_int8_bundle_training(tmp_path):
+    from sifr_krea2.models.bundle import Krea2ModelBundle
+    from sifr_krea2.models.int8 import FrozenInt8Linear
+
+    cfg = _tiny_mmdit_config()
+    model = SingleStreamDiT(cfg)
+    with patch.object(SingleStreamDiT, "from_safetensors", return_value=model):
+        bundle = Krea2ModelBundle.load(
+            base_model_path=__file__, device="cpu", dtype=torch.float32,
+            load_text_encoder=False, load_vae=False, experimental_int8=True,
+            lora_rank=4, lora_alpha=4,
+        )
+    assert any(isinstance(m, FrozenInt8Linear) for m in model.blocks.modules())
+    assert all(p.requires_grad and p.dtype == torch.float32 for p in bundle.lora.parameters())
+    initial = bundle.lora.snapshot()
+    settings = _tiny_trainer(tmp_path)
+    settings.config.model.experimental_int8 = True
+    settings.config.sifr.steps_per_round = 1
+    trainer = SIFRTrainer(
+        settings.config, model, bundle.lora, bundle.sampler,
+        settings.reward_scorer, settings.prompt_embeds,
+    )
+    record = trainer.run_round(0)
+    assert math.isfinite(record["mean_loss"])
+    assert any(not torch.equal(initial[k], v) for k, v in bundle.lora.snapshot().items())
+    with safe_open(record["exported_lora"], framework="pt") as f:
+        assert f.metadata()["sifr.experimental_int8"] == "true"
+    trainer._maybe_resume()
+    assert trainer.completed_rounds == 1
+    settings.config.model.experimental_int8 = False
+    with pytest.raises(ValueError, match="INT8 mode"):
+        trainer._maybe_resume()

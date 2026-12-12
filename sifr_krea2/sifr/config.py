@@ -25,6 +25,7 @@ class ModelSettings:
     dtype: str = "bf16"
     lora_dtype: str = "fp32"
     gradient_checkpointing: bool = True
+    experimental_int8: bool = False
     low_vram: bool = True
     max_text_length: int = 512
     schedule_mu: float | None = None
@@ -122,6 +123,8 @@ class SIFRRunConfig:
     sifr: SIFRAlgorithmSettings = field(default_factory=SIFRAlgorithmSettings)
 
     def validate(self) -> None:
+        if not isinstance(self.model.experimental_int8, bool):
+            raise ValueError("model.experimental_int8 must be a boolean")
         if not self.prompts or any(not isinstance(p, str) or not p.strip() for p in self.prompts):
             raise ValueError("prompts must be a non-empty list of non-empty strings")
         if any(size <= 0 or size % 16 != 0 for size in (self.rollout.width, self.rollout.height)):

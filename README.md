@@ -57,6 +57,14 @@ For example, with eight rollouts, `sifr.batch_size: 3` and `sifr.gradient_accumu
 
 When the frozen reference is enabled, the trainer reuses the EMA predictions in the first round because both references start from the same weights. After each round’s updates, it evaluates the live model once per probe batch and compares those predictions with both references. In `metrics.jsonl`, `mean_step_frozen_drift` tracks drift during optimization and `frozen_drift` measures it on the held-out probe after the update.
 
+### Experimental INT8 LoRA training
+
+Set `model.experimental_int8: true` in the YAML and choose a new `run_name`. Keep `model.dtype: bf16` and `model.lora_dtype: fp32`. This works independently of the optimizer, including AdamW and AdamW8bit. No additional package is required.
+
+The loader packs frozen linear weights in the main transformer blocks on CPU before GPU transfer. Each output channel has a separate scale. Forward and backward passes unpack one projection at a time for floating-point computation. This reduces persistent weight storage but adds computation and still requires enough host memory to load the original checkpoint. The text encoder, VAE and LoRA stay in floating point.
+
+Resume with the same INT8 setting. Exports remain standard LoRA files. Quantization can change predictions, so compare fixed-seed samples on your intended deployment base before using an adapter.
+
 ### Choose a reward
 
 The default `reward.backend: photorealism` combines PickScore, prompt alignment, a CLIP realism score, and image statistics. Each component has its own weight. Per-component normalization lets the trainer combine scores that come from different scales.

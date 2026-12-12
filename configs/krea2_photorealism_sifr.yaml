@@ -22,6 +22,7 @@ model:
   transformer_only: false
   dtype: bf16
   lora_dtype: fp32
+  experimental_int8: false  # Weight-only INT8 for frozen transformer blocks
   gradient_checkpointing: true
   low_vram: true
   max_text_length: 512

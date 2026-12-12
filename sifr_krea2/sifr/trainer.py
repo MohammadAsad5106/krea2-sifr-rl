@@ -203,6 +203,8 @@ class SIFRTrainer:
         if not self.checkpoint_path.is_file():
             return
         state = torch.load(self.checkpoint_path, map_location="cpu", weights_only=True)
+        if state.get("experimental_int8", False) != self.config.model.experimental_int8:
+            raise ValueError("Checkpoint INT8 mode differs from model.experimental_int8. Use a new run_name.")
         self.lora.load_snapshot(state["live"])
         self.ema_reference = state["ema_reference"]
         if self.frozen_reference is not None and state.get("frozen_reference") is not None:
@@ -225,6 +227,7 @@ class SIFRTrainer:
             "run_id": self.run_id,
             "completed_rounds": self.completed_rounds,
             "global_step": self.global_step,
+            "experimental_int8": self.config.model.experimental_int8,
             "live": self.lora.snapshot(),
             "ema_reference": self.ema_reference,
             "frozen_reference": self.frozen_reference,
@@ -250,6 +253,7 @@ class SIFRTrainer:
             "sifr.run_name": self.config.run_name,
             "sifr.round": str(self.completed_rounds),
             "sifr.step": str(self.global_step),
+            "sifr.experimental_int8": str(self.config.model.experimental_int8).lower(),
             "sifr.policy": "ema" if use_ema else "live",
         }
         if extra_metadata:

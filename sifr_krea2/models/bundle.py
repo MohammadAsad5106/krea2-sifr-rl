@@ -75,11 +75,13 @@ class Krea2ModelBundle:
         load_vae: bool = True,
         max_text_length: int = 512,
         schedule_mu: float | None = None,
+        experimental_int8: bool = False,
     ) -> "Krea2ModelBundle":
         ckpt_path = resolve_mmdit_checkpoint(base_model_path, filename=checkpoint_filename)
         config = SingleMMDiTConfig(**KREA2_MMDIT_CONFIG)
         transformer = SingleStreamDiT.from_safetensors(ckpt_path, dtype=dtype, config=config)
-        transformer.to(device)
+        if not experimental_int8:
+            transformer.to(device)
         transformer.eval()
         if gradient_checkpointing:
             transformer.enable_gradient_checkpointing()
@@ -101,6 +103,15 @@ class Krea2ModelBundle:
                 dropout=lora_dropout,
                 transformer_only=transformer_only,
             )
+
+        if experimental_int8:
+            from .int8 import quantize_frozen_linears
+
+            count = quantize_frozen_linears(transformer.blocks)
+            if not count:
+                raise RuntimeError("No frozen transformer projections available for INT8")
+            transformer.to(device)
+            print(f"[SIFR] Experimental INT8 enabled for {count} frozen projections", flush=True)
 
         text_encoder = (
             Krea2TextEncoder.from_pretrained(

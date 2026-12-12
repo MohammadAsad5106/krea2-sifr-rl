@@ -72,6 +72,7 @@ def run_training(config_path: str | Path) -> None:
         load_vae=True,
         max_text_length=cfg.model.max_text_length,
         schedule_mu=cfg.model.schedule_mu,
+        experimental_int8=cfg.model.experimental_int8,
     )
     print(
         f"[SIFR] Loaded LoRA ({len(bundle.lora.modules)} modules, "
