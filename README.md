@@ -48,8 +48,14 @@ The launcher loads Krea 2 Raw, the Qwen3-VL text encoder, and the Qwen-Image VAE
 | `rollout.samples_per_prompt` | Number of images compared within each prompt group |
 | `rollout.batch_size` | Number of images sampled together. Lower it to reduce GPU memory use during generation. |
 | `sifr.num_rounds` and `sifr.steps_per_round` | Number of rounds and optimizer updates per round |
+| `sifr.batch_size` | Number of rollouts per training microbatch and drift probe batch. Lower it to reduce activation memory. |
+| `sifr.gradient_accumulation` | Microbatches per optimizer update. A short final microbatch contributes in proportion to its sample count. |
 | `sifr.budget_ratio` | Allowed drift relative to the initial flow-matching loss |
 | `save_every_rounds` | How often to export an adapter. The final round also exports an adapter. |
+
+For example, with eight rollouts, `sifr.batch_size: 3` and `sifr.gradient_accumulation: 3`, one update uses all eight samples in groups of 3, 3, and 2. The trainer reshuffles after each pass through the rollouts. Changing the microbatch size can change the sampled noise and timesteps.
+
+When the frozen reference is enabled, the trainer reuses the EMA predictions in the first round because both references start from the same weights. After each round’s updates, it evaluates the live model once per probe batch and compares those predictions with both references. In `metrics.jsonl`, `mean_step_frozen_drift` tracks drift during optimization and `frozen_drift` measures it on the held-out probe after the update.
 
 ### Choose a reward
 

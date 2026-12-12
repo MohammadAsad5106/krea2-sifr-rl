@@ -28,7 +28,7 @@ import uuid
 from contextlib import nullcontext
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-from typing import Callable, Sequence
+from typing import Callable, Iterator, Sequence
 
 import torch
 from PIL import Image
@@ -423,22 +423,13 @@ class SIFRTrainer:
 
         raise ValueError(f"Unsupported rollout backend: {rcfg.backend!r}")
 
-    @torch.no_grad()
-    def _measure_probe(
-        self,
-        rollout_latents: Tensor,
-        round_idx: int,
-        reference_preds: Tensor | None = None,
-    ) -> tuple[Tensor | None, float]:
-        """Evaluate either baseline RF loss (reference_preds=None) or drift vs reference_preds.
-
-        Uses the exact same deterministic noise/timestep probe across all rollouts in round k.
-        """
+    def _probe_batches(
+        self, rollout_latents: Tensor, round_idx: int
+    ) -> Iterator[tuple[Tensor, Tensor, Tensor]]:
+        """Replay identical noise and timesteps for each policy in the round."""
         gen = self._round_generator(round_idx, salt=2**40)
         scfg = self.config.sifr
         group_size = self.config.rollout.samples_per_prompt
-        preds_list: list[Tensor] = []
-        errs_list: list[Tensor] = []
 
         for chunk in torch.arange(len(rollout_latents)).split(scfg.batch_size):
             noisy, t, target = sample_flow_batch(
@@ -452,16 +443,43 @@ class SIFRTrainer:
             )
             prompt_idxs = [int(i) // group_size for i in chunk.tolist()]
             pred = self._predict_batch(noisy, t, prompt_idxs).detach().cpu()
-            if reference_preds is None:
-                preds_list.append(pred)
-                errs_list.append(velocity_mse(pred, target.cpu()))
-            else:
-                errs_list.append(velocity_mse(pred, reference_preds[chunk]))
+            yield chunk, pred, target
 
-        mean_err = float(torch.cat(errs_list).mean().item())
-        if not math.isfinite(mean_err):
+    @staticmethod
+    def _mean_error(errors: list[Tensor]) -> float:
+        value = torch.cat(errors).mean().item()
+        if not math.isfinite(value):
             raise FloatingPointError("Nonfinite velocity MSE during SIFR drift/budget measurement")
-        return (torch.cat(preds_list, dim=0) if preds_list else None), mean_err
+        return value
+
+    @torch.no_grad()
+    def _reference_probe(self, rollout_latents: Tensor, round_idx: int) -> tuple[Tensor, float]:
+        predictions, errors = [], []
+        for _, pred, target in self._probe_batches(rollout_latents, round_idx):
+            predictions.append(pred)
+            errors.append(velocity_mse(pred, target.cpu()))
+        return torch.cat(predictions), self._mean_error(errors)
+
+    @torch.no_grad()
+    def _measure_drifts(
+        self, rollout_latents: Tensor, round_idx: int, ema: Tensor, frozen: Tensor | None
+    ) -> tuple[float, float | None]:
+        """Compare both references against a single pass of live predictions."""
+        ema_errors, frozen_errors = [], []
+        for chunk, pred, _ in self._probe_batches(rollout_latents, round_idx):
+            ema_errors.append(velocity_mse(pred, ema[chunk]))
+            if frozen is not None:
+                frozen_errors.append(velocity_mse(pred, frozen[chunk]))
+        frozen_drift = self._mean_error(frozen_errors) if frozen is not None else None
+        return self._mean_error(ema_errors), frozen_drift
+
+    def _training_batches(self, num_samples: int, round_idx: int) -> Iterator[Tensor]:
+        """Shuffle once per cycle, retaining the short final batch."""
+        cycle = 0
+        while True:
+            perm = torch.randperm(num_samples, generator=self._round_generator(round_idx, salt=cycle))
+            yield from perm.split(self.config.sifr.batch_size)
+            cycle += 1
 
     def _compute_advantages(self, reward_out: RewardOutput) -> Tensor:
         scfg = self.config.sifr
@@ -518,23 +536,26 @@ class SIFRTrainer:
 
         # 3. Probe reference predictions v_ref^(k) (and calibrate round-0 budget delta)
         with self.lora.use_weights(self.ema_reference):
-            ema_ref_preds, baseline_rf_loss = self._measure_probe(rollout_latents, round_idx)
+            ema_ref_preds, baseline_rf_loss = self._reference_probe(rollout_latents, round_idx)
         if self.ema_controller.budget is None:
             self.ema_controller.calibrate_budget(baseline_rf_loss)
 
         frozen_ref_preds: Tensor | None = None
         if self.frozen_reference is not None and self.frozen_controller is not None:
-            with self.lora.use_weights(self.frozen_reference):
-                frozen_ref_preds, frozen_baseline_loss = self._measure_probe(
-                    rollout_latents, round_idx
-                )
+            # At initialization both references are snapshots of the same LoRA.
+            if round_idx == 0:
+                frozen_ref_preds, frozen_baseline_loss = ema_ref_preds, baseline_rf_loss
+            else:
+                with self.lora.use_weights(self.frozen_reference):
+                    frozen_ref_preds, frozen_baseline_loss = self._reference_probe(
+                        rollout_latents, round_idx
+                    )
             if self.frozen_controller.budget is None:
                 self.frozen_controller.calibrate_budget(frozen_baseline_loss)
 
         # 4. Run S optimizer steps on SIFR Lagrangian Eq. (8)
-        num_samples = len(rollout_latents)
-        grad_accum = max(1, int(scfg.gradient_accumulation))
-        batches_per_cycle = max(1, math.ceil(num_samples / scfg.batch_size))
+        batches = self._training_batches(len(rollout_latents), round_idx)
+        grad_accum = scfg.gradient_accumulation
 
         step_losses: list[float] = []
         step_signed: list[float] = []
@@ -551,15 +572,11 @@ class SIFRTrainer:
             accum_drift = 0.0
             accum_fix = 0.0
 
-            for micro in range(grad_accum):
+            step_batches = [next(batches) for _ in range(grad_accum)]
+            step_samples = sum(len(batch) for batch in step_batches)
+            for micro, indices in enumerate(step_batches):
                 micro_idx = step_offset * grad_accum + micro
-                cycle, batch_pos = divmod(micro_idx, batches_per_cycle)
-                perm = torch.randperm(
-                    num_samples, generator=self._round_generator(round_idx, salt=cycle)
-                )
-                indices = perm[batch_pos * scfg.batch_size : (batch_pos + 1) * scfg.batch_size]
-                if len(indices) == 0:
-                    indices = perm[: scfg.batch_size]
+                weight = len(indices) / step_samples
 
                 noisy, t, target = sample_flow_batch(
                     rollout_latents[indices],
@@ -578,8 +595,11 @@ class SIFRTrainer:
 
                 v_fix_ref = None
                 if self.frozen_reference is not None and lam_fix > 0.0:
-                    with self.lora.use_weights(self.frozen_reference), torch.no_grad():
-                        v_fix_ref = self._predict_batch(noisy, t, prompt_idxs)
+                    if round_idx == 0:
+                        v_fix_ref = v_ref
+                    else:
+                        with self.lora.use_weights(self.frozen_reference), torch.no_grad():
+                            v_fix_ref = self._predict_batch(noisy, t, prompt_idxs)
 
                 # Live velocity prediction (with grad through LoRA parameters)
                 v_pred = self._predict_batch(noisy, t, prompt_idxs)
@@ -596,11 +616,11 @@ class SIFRTrainer:
                     raise FloatingPointError(
                         f"Nonfinite SIFR loss at round={round_idx}, step={self.global_step}"
                     )
-                (loss / grad_accum).backward()
-                accum_loss += float(loss.item()) / grad_accum
-                accum_signed += float(signed_l.item()) / grad_accum
-                accum_drift += float(drift_l.item()) / grad_accum
-                accum_fix += float(fix_l.item()) / grad_accum
+                (loss * weight).backward()
+                accum_loss += float(loss.item()) * weight
+                accum_signed += float(signed_l.item()) * weight
+                accum_drift += float(drift_l.item()) * weight
+                accum_fix += float(fix_l.item()) * weight
 
             if scfg.max_grad_norm > 0:
                 torch.nn.utils.clip_grad_norm_(self.lora.parameters(), scfg.max_grad_norm)
@@ -614,16 +634,13 @@ class SIFRTrainer:
             step_fix_drifts.append(accum_fix)
 
         # 5. Measure post-update drift D^(k) and update Lagrange multiplier(s) via Eq. (9)
-        _, measured_drift = self._measure_probe(
-            rollout_latents, round_idx, reference_preds=ema_ref_preds
+        measured_drift, measured_fix_drift = self._measure_drifts(
+            rollout_latents, round_idx, ema_ref_preds, frozen_ref_preds
         )
         ema_ctrl_stats = self.ema_controller.step(measured_drift)
 
         fix_ctrl_stats: dict[str, float] | None = None
-        if self.frozen_controller is not None and frozen_ref_preds is not None:
-            _, measured_fix_drift = self._measure_probe(
-                rollout_latents, round_idx, reference_preds=frozen_ref_preds
-            )
+        if self.frozen_controller is not None and measured_fix_drift is not None:
             fix_ctrl_stats = self.frozen_controller.step(measured_fix_drift)
 
         # 6. Update EMA reference: theta_ref^(k+1) <- beta * theta_ref^(k) + (1 - beta) * theta^(k+1)
@@ -666,6 +683,9 @@ class SIFRTrainer:
             "ema_budget": ema_ctrl_stats["budget"],
             "ema_lambda_used": lam_ema,
             "ema_lambda_next": ema_ctrl_stats["lambda"],
+            "mean_step_frozen_drift": (
+                sum(step_fix_drifts) / len(step_fix_drifts) if fix_ctrl_stats else None
+            ),
             "frozen_drift": fix_ctrl_stats["drift"] if fix_ctrl_stats else None,
             "frozen_lambda_next": fix_ctrl_stats["lambda"] if fix_ctrl_stats else None,
             "exported_lora": exported_path,

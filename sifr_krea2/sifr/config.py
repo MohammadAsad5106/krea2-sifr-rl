@@ -126,8 +126,17 @@ class SIFRRunConfig:
             raise ValueError("prompts must be a non-empty list of non-empty strings")
         if any(size <= 0 or size % 16 != 0 for size in (self.rollout.width, self.rollout.height)):
             raise ValueError("rollout.width and rollout.height must be positive multiples of 16")
-        if self.save_every_rounds < 1:
-            raise ValueError("save_every_rounds must be >= 1")
+        for name, value in (
+            ("save_every_rounds", self.save_every_rounds),
+            ("rollout.batch_size", self.rollout.batch_size),
+            ("rollout.steps", self.rollout.steps),
+            ("sifr.batch_size", self.sifr.batch_size),
+            ("sifr.gradient_accumulation", self.sifr.gradient_accumulation),
+            ("sifr.steps_per_round", self.sifr.steps_per_round),
+            ("sifr.num_rounds", self.sifr.num_rounds),
+        ):
+            if type(value) is not int or value < 1:
+                raise ValueError(f"{name} must be a positive integer")
         if self.rollout.samples_per_prompt < 2:
             raise ValueError("rollout.samples_per_prompt must be >= 2")
         if self.rollout.policy not in ("ema", "live"):
@@ -144,8 +153,6 @@ class SIFRRunConfig:
             raise ValueError("sifr.lambda_init must be within [lambda_min, lambda_max]")
         if not math.isfinite(self.sifr.learning_rate) or self.sifr.learning_rate <= 0:
             raise ValueError("sifr.learning_rate must be positive and finite")
-        if self.sifr.steps_per_round < 1 or self.sifr.num_rounds < 1:
-            raise ValueError("sifr.steps_per_round and sifr.num_rounds must be >= 1")
 
 
 def _update_dataclass(obj: Any, values: dict[str, Any] | None) -> None:

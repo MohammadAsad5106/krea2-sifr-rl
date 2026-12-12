@@ -6,6 +6,7 @@ import ast
 import math
 from pathlib import Path
 from typing import Sequence
+from unittest.mock import patch
 
 import pytest
 import torch
@@ -256,8 +257,17 @@ def test_yaml_config_loads_cleanly():
     assert cfg.sifr.frozen_ref_enabled is True
 
 
-def test_end_to_end_sifr_trainer_and_resume(tmp_path: Path):
-    """End-to-end standalone SIFR training, LoRA export, and crash-safe resume on tiny SingleStreamDiT."""
+@pytest.mark.parametrize("field", ["rollout.batch_size", "sifr.batch_size", "sifr.gradient_accumulation"])
+@pytest.mark.parametrize("value", [0, -1, 1.5, True])
+def test_invalid_batch_settings(field, value):
+    cfg = SIFRRunConfig(prompts=["portrait"])
+    section, key = field.split(".")
+    setattr(getattr(cfg, section), key, value)
+    with pytest.raises(ValueError, match=field):
+        cfg.validate()
+
+
+def _tiny_trainer(tmp_path: Path, frozen: bool = True) -> SIFRTrainer:
     torch.manual_seed(123)
     mcfg = _tiny_mmdit_config()
     model = SingleStreamDiT(mcfg).eval()
@@ -268,7 +278,6 @@ def test_end_to_end_sifr_trainer_and_resume(tmp_path: Path):
         for p in lora.parameters():
             p.normal_(0.0, 0.02)
 
-    initial_snapshot = lora.snapshot()
     sampler = Krea2Sampler(transformer=model, vae=None, vae_scale_factor=8)
     scorer = _DeterministicLatentRewardScorer()
 
@@ -294,7 +303,7 @@ def test_end_to_end_sifr_trainer_and_resume(tmp_path: Path):
     cfg.sifr.batch_size = 2
     cfg.sifr.learning_rate = 1e-2
     cfg.sifr.optimizer = "adamw"
-    cfg.sifr.frozen_ref_enabled = True
+    cfg.sifr.frozen_ref_enabled = frozen
 
     # Two prompts with different sequence lengths -> tests padding & masking too
     prompt_embeds = [
@@ -302,7 +311,7 @@ def test_end_to_end_sifr_trainer_and_resume(tmp_path: Path):
         torch.randn(7, mcfg.txtlayers * mcfg.txtdim),
     ]
 
-    trainer = SIFRTrainer(
+    return SIFRTrainer(
         config=cfg,
         transformer=model,
         lora=lora,
@@ -311,7 +320,47 @@ def test_end_to_end_sifr_trainer_and_resume(tmp_path: Path):
         prompt_embeds=prompt_embeds,
         vae=None,
     )
-    history = trainer.train()
+
+
+def test_uneven_accumulation_matches_full_batch(tmp_path, monkeypatch):
+    # Hold the noise and timestep fixed across partitions of the same eight rollouts.
+    def fixed_flow(clean, **kwargs):
+        return clean * 0.5, torch.full((len(clean),), 0.5), -clean
+
+    monkeypatch.setattr("sifr_krea2.sifr.trainer.sample_flow_batch", fixed_flow)
+
+    def update(batch_size, accumulation):
+        trainer = _tiny_trainer(tmp_path / str(batch_size), frozen=False)
+        cfg = trainer.config.sifr
+        cfg.batch_size = batch_size
+        cfg.gradient_accumulation = accumulation
+        cfg.steps_per_round = 1
+        cfg.max_grad_norm = 0
+        # SGD exposes differences in gradient magnitude on the very first update.
+        trainer.optimizer = torch.optim.SGD(trainer.lora.parameters(), lr=0.1)
+        record = trainer.run_round(0)
+        assert record["frozen_drift"] is None
+        return record["mean_loss"], trainer.lora.snapshot()
+
+    loss, weights = update(8, 1)
+    split_loss, split_weights = update(3, 3)  # 3 + 3 + 2
+    assert split_loss == pytest.approx(loss, abs=1e-6)
+    for name, param in weights.items():
+        torch.testing.assert_close(split_weights[name], param, atol=1e-7, rtol=1e-5)
+
+
+def test_end_to_end_sifr_trainer_and_resume(tmp_path: Path):
+    """End-to-end standalone SIFR training, LoRA export, and crash-safe resume on tiny SingleStreamDiT."""
+    trainer = _tiny_trainer(tmp_path)
+    cfg, lora = trainer.config, trainer.lora
+    initial_snapshot = lora.snapshot()
+    with patch.object(trainer, "_predict_batch", wraps=trainer._predict_batch) as predict:
+        history = trainer.train()
+    # Four probe batches and three training batches. Round zero shares both references,
+    # then round one uses separate references. Both need only one live pass.
+    assert predict.call_count == (4 + 3) * (2 + 3)
+    assert history[0]["ema_drift"] == history[0]["frozen_drift"]
+    assert history[1]["ema_drift"] != history[1]["frozen_drift"]
     assert len(history) == 2
     assert trainer.completed_rounds == 2
     assert trainer.global_step == 6
@@ -336,7 +385,7 @@ def test_end_to_end_sifr_trainer_and_resume(tmp_path: Path):
         assert torch.equal(trainer.frozen_reference[k], initial_snapshot[k])
 
     # Verify exported safetensors loads cleanly into a fresh SingleStreamDiT
-    fresh_model = SingleStreamDiT(mcfg).eval()
+    fresh_model = SingleStreamDiT(_tiny_mmdit_config()).eval()
     reloaded = Krea2LoRAAdapter.from_safetensors(
         fresh_model, history[-1]["exported_lora"], lora_dtype=torch.float32, strict=True
     )
@@ -346,11 +395,11 @@ def test_end_to_end_sifr_trainer_and_resume(tmp_path: Path):
     cfg.sifr.num_rounds = 3
     resumed = SIFRTrainer(
         config=cfg,
-        transformer=model,
+        transformer=trainer.transformer,
         lora=lora,
-        sampler=sampler,
-        reward_scorer=scorer,
-        prompt_embeds=prompt_embeds,
+        sampler=trainer.sampler,
+        reward_scorer=trainer.reward_scorer,
+        prompt_embeds=trainer.prompt_embeds,
         vae=None,
     )
     assert resumed.completed_rounds == 2
